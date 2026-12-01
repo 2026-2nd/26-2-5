@@ -82,10 +82,19 @@ def run_once(a, feats, train, val):
     pred = model.predict(val[feats], num_iteration=model.best_iteration)
     name = a.name or ("station" if a.station else "all" if not a.drop else "no_" + "_".join(a.drop))
     evaluate(val, pred, model_name=f"LightGBM_{name}_val")
+    report_importance(model, feats, f"LightGBM_{name}")
 
-    imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values(ascending=False)
+
+def report_importance(model, feats, name):
+    """gain 기준 피처 중요도(합 1)를 출력하고 results/eda/<name>_importance.csv로 저장한다 (그림은 노트북에서)."""
+    imp = pd.Series(model.feature_importance("gain"), index=feats, name="importance").rename_axis("feature")
+    imp = (imp / imp.sum()).sort_values(ascending=False)
     print("\n피처 중요도 (gain 비율)")
-    print((imp / imp.sum()).round(3).to_string())
+    print(imp.round(3).to_string())
+    folder = DEFAULT_OUT.parent / "eda"
+    folder.mkdir(parents=True, exist_ok=True)
+    imp.to_csv(folder / f"{name}_importance.csv")
+    print("  저장:", folder / f"{name}_importance.csv")
 
 
 def run_final(feats, train, val, data_dir):
@@ -99,10 +108,7 @@ def run_final(feats, train, val, data_dir):
         add_station_code(train, test)
         print(f"test에서 train에 없던 대여소 {int((test[STATION] == -1).sum())}행")
     evaluate(test, model.predict(test[feats], num_iteration=model.best_iteration), model_name=f"{prefix}_test")
-
-    imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values(ascending=False)
-    print("\n피처 중요도 (gain 비율)")
-    print((imp / imp.sum()).round(3).to_string())
+    report_importance(model, feats, prefix)
 
 
 def run_tune(feats, train, val):
