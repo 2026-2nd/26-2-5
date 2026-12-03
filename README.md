@@ -177,7 +177,7 @@
 
 ## 8. 팀 운영
 
-- 역할 분담: 전처리·피처 엔지니어링·Ridge / EDA·Random Forest·시각화·발표·보고서 / GitHub 관리·평가·LightGBM·MLP
+- 역할 분담: 박준용 : 전처리·피처 엔지니어링·Ridge / 이하늘 : EDA·Random Forest·시각화·발표 / 양규림 : GitHub 관리·평가·LightGBM·MLP
 - 작업은 feature 브랜치에서 하고 PR로 병합한다.
 - 브랜치, 커밋 메시지, PR, 실험 기록 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md)를 따른다.
 - 마감 후에는 main을 수정하지 않는다.
