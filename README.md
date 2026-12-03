@@ -82,7 +82,7 @@
    python src/models/train_lightgbm.py --final           # 대여소 ID 없이 val·test 평가
    python src/models/train_lightgbm.py --station --final # 최종 모델: 대여소 ID 추가, val·test 평가
    python src/models/train_lightgbm.py --station --drop month temp_c rain_mm wind_ms --name station_no_weather   # 날씨 제외 비교 (val)
-   python src/models/train_mlp.py                        # MLP 기본 (val)
+   python src/models/train_mlp.py --final                # MLP 기본 (val·test)
    python src/models/train_mlp.py --embed 8 --final      # MLP + 대여소 임베딩 (val·test)
    ```
    - 그림은 `notebooks/01_station_net_outflow.ipynb`에서 만든다. 09·10번은 Random Forest, 11번은 `train_lightgbm.py --station` 실행 후 저장되는 `results/eda/` 파일을 쓴다.
@@ -141,10 +141,11 @@
 | Random Forest | 5.400 | 3.269 | 0.579 | 0.369 | 0.407 | 0.379 | 0.405 |
 | LightGBM | 4.763 | 3.047 | 0.672 | 0.403 | 0.450 | 0.417 | 0.445 |
 | **LightGBM + 대여소 ID (최종)** | **4.564** | **2.948** | **0.699** | **0.421** | **0.468** | 0.436 | 0.464 |
+| MLP | 5.571 | 3.359 | 0.552 | 0.340 | 0.377 | 0.341 | 0.376 |
 | MLP + 대여소 임베딩 | 4.655 | 2.949 | 0.687 | 0.408 | 0.454 | 0.422 | 0.449 |
 
-- 테스트 점수를 본 뒤 모델이나 설정을 바꾸지 않았다. 다만 테스트는 최종 모델 하나만이 아니라 위 7개에 대해 계산했다. 대여소 ID 버전은 LightGBM의 테스트 결과가 나온 뒤 검증 비교로 추가했고, 최종 선택은 검증 점수 기준이다.
-- MLP는 검증 RMSE가 더 낮은 임베딩 설정 하나만 마지막에 테스트로 한 번 평가했다(`--embed 8 --final`). 기본 MLP는 테스트를 평가하지 않았다. 테스트 RMSE는 최종 모델(4.564)보다 0.09 높다.
+- 테스트 점수를 본 뒤 모델이나 설정을 바꾸지 않았다. 다만 테스트는 최종 모델 하나만이 아니라 위 8개에 대해 계산했다. 대여소 ID 버전은 LightGBM의 테스트 결과가 나온 뒤 검증 비교로 추가했고, 최종 선택은 검증 점수 기준이다.
+- MLP는 최종 모델이 아닌 가산점 실험이라 비교용으로만 테스트를 한 번씩 평가했다(기본, `--embed 8`). 설정은 검증 점수로만 골랐다. 임베딩 MLP의 테스트 RMSE는 최종 모델(4.564)보다 0.09 높다.
 - k=20 결과와 튜닝 조합별 점수는 `results/metrics/`에 있다.
 
 ### 해석
