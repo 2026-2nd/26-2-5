@@ -6,6 +6,7 @@
     python src/models/train_lightgbm.py --station          # 대여소 ID를 범주형 피처로 추가해 val 비교
     python src/models/train_lightgbm.py --tune             # 하이퍼파라미터 조합 비교 (val)
     python src/models/train_lightgbm.py --final            # 최종 설정으로 학습 후 test 평가 (설정을 다 정한 뒤 1회만)
+    python src/models/train_lightgbm.py --station --curve  # 최종 설정의 반복별 train·val RMSE 기록 (test 사용 안 함)
 
 - train으로 학습하고 val로 평가한다. test는 설정을 다 정한 뒤 최종 평가 때만 쓴다.
 - 조기 종료(early stopping): val 점수가 50번 연속 좋아지지 않으면 학습을 멈춘다.
@@ -14,6 +15,7 @@
   - --tune:  results/metrics/LightGBM_tuning_val.csv (조합별 점수 표)
   - --final: results/metrics/LightGBM_final_val.csv, LightGBM_final_test.csv
   - --station --final: results/metrics/LightGBM_station_final_val.csv, LightGBM_station_final_test.csv (최종 모델)
+  - --station --curve: results/metrics/LightGBM_station_learning_curve.csv (반복별 train·val RMSE, 과적합 확인용)
 """
 import argparse
 import itertools
@@ -82,10 +84,19 @@ def run_once(a, feats, train, val):
     pred = model.predict(val[feats], num_iteration=model.best_iteration)
     name = a.name or ("station" if a.station else "all" if not a.drop else "no_" + "_".join(a.drop))
     evaluate(val, pred, model_name=f"LightGBM_{name}_val")
+    report_importance(model, feats, f"LightGBM_{name}")
 
-    imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values(ascending=False)
+
+def report_importance(model, feats, name):
+    """gain 기준 피처 중요도(합 1)를 출력하고 results/eda/<name>_importance.csv로 저장한다 (그림은 노트북에서)."""
+    imp = pd.Series(model.feature_importance("gain"), index=feats, name="importance").rename_axis("feature")
+    imp = (imp / imp.sum()).sort_values(ascending=False)
     print("\n피처 중요도 (gain 비율)")
-    print((imp / imp.sum()).round(3).to_string())
+    print(imp.round(3).to_string())
+    folder = DEFAULT_OUT.parent / "eda"
+    folder.mkdir(parents=True, exist_ok=True)
+    imp.to_csv(folder / f"{name}_importance.csv")
+    print("  저장:", folder / f"{name}_importance.csv")
 
 
 def run_final(feats, train, val, data_dir):
@@ -99,10 +110,30 @@ def run_final(feats, train, val, data_dir):
         add_station_code(train, test)
         print(f"test에서 train에 없던 대여소 {int((test[STATION] == -1).sum())}행")
     evaluate(test, model.predict(test[feats], num_iteration=model.best_iteration), model_name=f"{prefix}_test")
+    report_importance(model, feats, prefix)
 
-    imp = pd.Series(model.feature_importance("gain"), index=feats).sort_values(ascending=False)
-    print("\n피처 중요도 (gain 비율)")
-    print((imp / imp.sum()).round(3).to_string())
+
+def run_curve(feats, train, val):
+    """최종 설정으로 다시 학습하며 반복마다 train·val RMSE를 기록한다. test는 쓰지 않는다.
+    train을 valid_sets에 넣어도 조기 종료는 val 점수만 보고 판단한다."""
+    import numpy as np
+    cats = [c for c in CATEGORICAL + [STATION] if c in feats]
+    dtrain = lgb.Dataset(train[feats], train[TARGET], categorical_feature=cats, free_raw_data=False)
+    dval = lgb.Dataset(val[feats], val[TARGET], categorical_feature=cats, reference=dtrain)
+    record = {}
+    t = time.time()
+    model = lgb.train(PARAMS, dtrain, num_boost_round=3000, valid_sets=[dtrain, dval], valid_names=["train", "val"],
+                      callbacks=[lgb.early_stopping(50, verbose=False), lgb.record_evaluation(record),
+                                 lgb.log_evaluation(100)])
+    curve = pd.DataFrame({"iteration": range(1, len(record["val"]["l2"]) + 1),
+                          "train_rmse": np.sqrt(record["train"]["l2"]), "val_rmse": np.sqrt(record["val"]["l2"])})
+    name = "LightGBM_station_learning_curve" if STATION in feats else "LightGBM_learning_curve"
+    DEFAULT_OUT.mkdir(parents=True, exist_ok=True)
+    curve.to_csv(DEFAULT_OUT / f"{name}.csv", index=False)
+    best = curve.iloc[model.best_iteration - 1]
+    print(f"학습 {time.time() - t:.0f}초, 최적 반복 {model.best_iteration}회: "
+          f"train RMSE {best.train_rmse:.3f}, val RMSE {best.val_rmse:.3f}")
+    print("  저장:", DEFAULT_OUT / f"{name}.csv")
 
 
 def run_tune(feats, train, val):
@@ -136,6 +167,7 @@ def main():
     ap.add_argument("--tune", action="store_true", help="GRID의 조합을 모두 학습해 val 점수 비교")
     ap.add_argument("--final", action="store_true", help="최종 설정으로 학습 후 test까지 평가 (최종 보고용 1회)")
     ap.add_argument("--station", action="store_true", help="대여소 ID를 범주형 피처로 추가")
+    ap.add_argument("--curve", action="store_true", help="반복별 train·val RMSE를 기록 (학습 곡선, test 사용 안 함)")
     a = ap.parse_args()
     if a.station and a.tune:
         ap.error("--station은 --tune과 함께 쓸 수 없다 (기존 튜닝표 덮어쓰기 방지)")
@@ -150,6 +182,8 @@ def main():
         print(f"val에서 train에 없던 대여소 {int((val[STATION] == -1).sum())}행")
     if a.tune:
         run_tune(feats, train, val)
+    elif a.curve:
+        run_curve(feats, train, val)
     elif a.final:
         run_final(feats, train, val, a.data_dir)
     else:

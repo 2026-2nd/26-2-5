@@ -115,6 +115,7 @@ def main():
     ap.add_argument("--patience", type=int, default=3)
     ap.add_argument("--name", default=None)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--final", action="store_true", help="학습 후 test도 평가 (설정을 다 정한 뒤 한 번만)")
     a = ap.parse_args()
 
     torch.manual_seed(a.seed)
@@ -167,6 +168,10 @@ def main():
 
     model.load_state_dict(best_state)
     evaluate(val, predict(model, x_va, s_va, device), model_name=f"MLP_{name}_val")
+    if a.final:
+        test = read("test")
+        x_te, s_te = prep.transform(test), st.transform(test["station_id"])
+        evaluate(test, predict(model, x_te, s_te, device), model_name=f"MLP_{name}_test")
 
 
 if __name__ == "__main__":
